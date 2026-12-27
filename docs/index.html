@@ -199,6 +199,11 @@
   .seek input::-webkit-slider-thumb { -webkit-appearance: none; width: 14px; height: 14px; margin-top: -5px; border-radius: 50%; background: #fff; }
   .seek input::-moz-range-thumb { width: 14px; height: 14px; border: 0; border-radius: 50%; background: #fff; }
   .controls { display: flex; justify-content: center; align-items: center; gap: 14px; padding: 6px 0 10px; }
+  .speed { display: flex; justify-content: center; align-items: center; gap: 6px; padding: 0 0 10px; }
+  .speed[hidden] { display: none; }
+  .speed button { min-width: 50px; padding: 8px 8px; border-radius: 999px; font-size: 13px; font-weight: 650; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .speed button:hover { background: var(--surface-2); }
+  .speed button[aria-pressed="true"] { background: var(--surface-2); color: var(--text); }
   .ctl { width: 48px; height: 48px; display: grid; place-items: center; border-radius: 50%; transition: background .15s; }
   .ctl:hover { background: var(--surface-2); }
   .ctl.big { width: 62px; height: 62px; background: var(--text); color: var(--bg); }
@@ -507,6 +512,7 @@
             <button class="ctl" id="fwd10" aria-label="Forward 10 seconds"><svg class="ico"><use href="#i-fwd10"/></svg></button>
             <button class="ctl" id="next" aria-label="Next"><svg class="ico"><use href="#i-next"/></svg></button>
           </div>
+          <div class="speed" id="speed" role="group" aria-label="Playback speed" hidden></div>
         </div>
         <div class="mini-bar">
           <div class="mini-text" id="miniOpen">
@@ -575,6 +581,16 @@
   const modes = store.get("modes", { beats: "next", learn: "stop" }); // next | loop | stop
   let recent = store.get("history", []); // [{id, at}], newest first
   const positions = store.get("positions", {}); // id -> {t, d}
+  // Learn videos you actually got through. ("watched" is set the moment a video starts, so it can't tell.)
+  const FINISHED_AT = 0.9;
+  const finished = store.get("finished", null) ?? Object.fromEntries(
+    // First run: a watched video with no saved spot played to the end, because finishing one clears its spot.
+    [...watched].filter((id) => !positions[id] || positions[id].t >= positions[id].d * FINISHED_AT).map((id) => [id, 0]));
+  store.set("finished", finished);
+  function markFinished(v) {
+    if (!v || finished[v.id] != null) return;
+    finished[v.id] = Date.now(); store.set("finished", finished);
+  }
   let query = "";
   let route = { view: "home" };
   const scrollMemory = {};
@@ -965,6 +981,21 @@
     el.onclick = () => go({ view: "series", name: se.name });
     return el;
   }
+  // Quiz me: hands Claude the episodes you've finished, so it only asks what you could know by now.
+  function quizPrompt(name, eps) {
+    const label = (v) => `${epLabel(v)}: ${v.title.replace(/\s*[:|-]?\s*Crash Course.*$/i, "").trim() || v.title}`;
+    const last = eps.reduce((a, b) => (finished[b.id] > finished[a.id] ? b : a));
+    return `Quiz me out loud on ${name}. I've only finished these episodes:\n${eps.map(label).join("\n")}\n\n`
+      + `Ask 5 questions, one at a time, and wait for my answer before the next. Only ask what these episodes cover, nothing from later ones. `
+      + `Make at least 2 about the one I finished last (${label(last)}, https://youtu.be/${last.id}) and the rest from earlier episodes. Use its transcript if you can get it. `
+      + `No multiple choice. You judge how well I knew each one, correct me briefly, and finish with what to review.`;
+  }
+  function startQuiz(name, eps) {
+    const text = quizPrompt(name, eps);
+    copyText(text); // in case Claude opens without the prompt filled in
+    toast("Quiz copied. Paste it if Claude opens empty.");
+    window.open(`https://claude.ai/new?q=${encodeURIComponent(text)}`, "_blank", "noopener");
+  }
   function renderSeries(root) {
     const se = (data.series || []).find((x) => x.name === route.name);
     if (!se) { root.insertAdjacentHTML("beforeend", `<div class="empty"><strong>Series not found</strong></div>`); return; }
@@ -979,11 +1010,13 @@
       <div class="btn-row">
         <button class="btn primary" data-act="continue">${icon("play")}${done ? `Continue · ${epLabel(nextEp)}` : "Start from the beginning"}</button>
         ${done ? `<button class="btn" data-act="restart">${icon("loop")}From the start</button>` : ""}
+        ${eps.some((v) => finished[v.id] != null) ? `<button class="btn" data-act="quiz">${icon("book")}Quiz me</button>` : ""}
         <button class="btn" data-act="share">${icon("share")}Share</button>
       </div>`);
     root.querySelector('[data-act="continue"]').onclick = () => playFrom(nextEp, eps);
     root.querySelector('[data-act="share"]').onclick = () => shareLink(se.name, appLink({ view: "series", name: se.name }));
     root.querySelector('[data-act="restart"]')?.addEventListener("click", () => playFrom(eps[0], eps));
+    root.querySelector('[data-act="quiz"]')?.addEventListener("click", () => startQuiz(se.name, eps.filter((v) => finished[v.id] != null)));
     root.append(videoList(eps, { grid: true, section: "learn" }));
   }
 
@@ -1865,10 +1898,25 @@
     }
   }
 
+  // Speed is for Learn only: beats always play at 1x, so the pitch and the recording sync stay right.
+  const SPEEDS = [1, 1.25, 1.5, 1.75, 2];
+  let speed = SPEEDS.includes(store.get("speed", 1)) ? store.get("speed", 1) : 1;
+  let speedSentAt = 0;
+  const wantedSpeed = () => (queueTab === "learn" ? speed : 1);
+  function applySpeed() { speedSentAt = Date.now(); send("setPlaybackRate", [wantedSpeed()]); }
+  function paintSpeed() {
+    $("speed").hidden = queueTab !== "learn";
+    $("speed").querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(+b.dataset.speed === speed)));
+  }
+  function setSpeed(x) { speed = x; store.set("speed", x); paintSpeed(); applySpeed(); }
+  $("speed").innerHTML = SPEEDS.map((x) => `<button type="button" data-speed="${x}">${x}x</button>`).join("");
+  $("speed").onclick = (e) => { const b = e.target.closest("[data-speed]"); if (b) setSpeed(+b.dataset.speed); };
+
   function startVideo(v, list) {
     current = v;
     queue = list.slice();
     queueTab = sectionOf(v.id);
+    paintSpeed();
     $("frame").classList.remove("ended");
     // Once the player was started by a tap, reuse it: iOS then lets loadVideoById autoplay.
     if (player.ready && player.started) send("loadVideoById", [v.id]);
@@ -1920,6 +1968,9 @@
       if (typeof info.currentTime === "number") { player.time = info.currentTime; player.timeAt = performance.now(); }
       if (typeof info.duration === "number" && info.duration) player.dur = info.duration;
       if (typeof info.playerState === "number") onState(info.playerState);
+      // YouTube can drop back to 1x on a new video or after an ad, so ask again if it isn't what you picked.
+      if (typeof info.playbackRate === "number" && info.playbackRate !== wantedSpeed() && player.state === 1 && Date.now() - speedSentAt > 1500) applySpeed();
+      if (queueTab === "learn" && player.dur > 60 && player.time >= player.dur * FINISHED_AT && player.state === 1) markFinished(current);
       paintTime();
       // While recording: work out exactly where the beat was when the mic started (the beat takes a moment to start).
       if (rec && rec.anchor == null && player.state === 1 && player.timeAt > rec.perf + 100 && (!rec.fromTop || player.time < 3)) {
@@ -1943,10 +1994,11 @@
       wantPlaying = true;
       if (pendingSeek) { send("seekTo", [pendingSeek, true]); pendingSeek = 0; }
       player.started = true;
+      applySpeed();
       $("frame").classList.add("started");
       $("frame").classList.remove("ended");
     }
-    if (s === 0) { if (current) { delete positions[current.id]; store.set("positions", positions); } onEnded(); }
+    if (s === 0) { if (current) { if (queueTab === "learn") markFinished(current); delete positions[current.id]; store.set("positions", positions); } onEnded(); }
     // iOS pauses web video when you leave the app or lock the screen; right after that, ask it to keep going.
     // Only in that window, so a pause you make from the lock screen sticks.
     if (s === 2 && wantPlaying && document.hidden && Date.now() - hiddenAt < 4000) resumeInBackground();
@@ -2036,6 +2088,10 @@
     else if (e.key === "ArrowLeft" || e.key === "j") $("back10").click();
     else if (e.key === "ArrowRight" || e.key === "l") $("fwd10").click();
     else if (e.key === "n") next();
+    else if ((e.key === ">" || e.key === "<") && queueTab === "learn") {
+      const x = SPEEDS[SPEEDS.indexOf(speed) + (e.key === ">" ? 1 : -1)];
+      if (x) setSpeed(x);
+    }
   });
 
   if (!history.state) history.replaceState({ depth: 0, ...parseHash() }, "", location.hash || "#/");
