@@ -1494,7 +1494,9 @@
       ]
     },
     "playlists": [],
-    "videos": [],
+    "videos": [
+      "https://www.youtube.com/watch?v=8s-nXaI99ok"
+    ],
     "maxPerChannel": 15,
     "maxNewPerRun": 6,
     "maxTotal": 400,
@@ -1552,6 +1554,12 @@
         "name": "Crash Course Anatomy & Physiology",
         "playlist": "PL8dPuuaLjXtOAKed_MxxWBNaPno5h3Zs8",
         "topic": "Anatomy"
+      },
+      {
+        "name": "NASM-CPT Study Guide",
+        "playlist": "PLWBNpNkyTReq0dkP4wR8a5M9mJinIP_nf",
+        "topic": "Exercise",
+        "channel": "The Axiom Personal Trainer Academy"
       }
     ],
     "searches": [

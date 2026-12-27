@@ -960,7 +960,7 @@
     el.innerHTML = `<div class="scover"><span class="stack"></span><div class="thumb"><img loading="lazy" alt="" src="https://i.ytimg.com/vi/${se.cover}/mqdefault.jpg">
         <span class="dur">${eps.length} episodes</span></div></div>
       <div class="vtitle">${esc(se.name.replace(/^Crash Course /, ""))}</div>
-      <div class="series-meta">Crash Course · ${done ? `${done} of ${eps.length} watched` : "Not started"}</div>
+      <div class="series-meta">${/^Crash Course /.test(se.name) ? "Crash Course" : esc(se.topic || "Series")} · ${done ? `${done} of ${eps.length} watched` : "Not started"}</div>
       <div class="series-bar"><span style="width:${eps.length ? Math.round((done / eps.length) * 100) : 0}%"></span></div>`;
     el.onclick = () => go({ view: "series", name: se.name });
     return el;
