@@ -1232,12 +1232,12 @@
       ${v.why ? `<div class="why">${esc(v.why)}</div>` : ""}
       <div class="info-row">
         ${v.series ? `<button class="pill on" data-act="series">${icon("grid")}${esc(v.series.replace(/^Crash Course /, ""))} · ${epLabel(v)}</button>` : ""}
+        ${queueTab === "learn" ? `<button class="pill${speed !== 1 ? " on" : ""}" data-act="speed" aria-label="Playback speed, ${speed} times. Tap to change">${speed}× speed</button>` : ""}
         <button class="chan-btn" data-act="channel"><span class="avatar">${esc(initial(v.channel))}</span><span class="name">${esc(v.channel)}</span></button>
         ${queueTab === "beats" ? `<button class="pill${isLiked(v) ? " on" : ""}" data-act="like">${icon(isLiked(v) ? "heart" : "heart-o")}${isLiked(v) ? "Liked" : "Like"}</button>` : ""}
         <button class="pill" data-act="share">${icon("share")}Share</button>
         ${queueTab === "beats" ? `<button class="pill" data-act="mp3">${icon("download")}MP3</button>` : ""}
         <button class="pill${mode !== "stop" ? " on" : ""}" data-act="mode">${icon(MODES[mode][0])}${MODES[mode][1]}</button>
-        ${queueTab === "learn" ? `<button class="pill${speed !== 1 ? " on" : ""}" data-act="speed" aria-label="Playback speed, ${speed} times. Tap to change">${speed}× speed</button>` : ""}
         <button class="pill" data-act="hide">${icon("hide")}Not for me</button>
       </div>`;
     el.querySelector('[data-act="channel"]').onclick = () => go({ view: "channel", tab: queueTab, name: v.channel });
