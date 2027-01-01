@@ -573,6 +573,10 @@
   const watched = new Set(store.get("watched", []));
   const hidden = new Set(store.get("hidden", []));
   const modes = store.get("modes", { beats: "next", learn: "stop" }); // next | loop | stop
+  // Playback speed for Learn videos and opened links, remembered on this device. Beats always play at 1x so takes stay in sync.
+  const SPEEDS = [1, 1.25, 1.5, 1.75, 2];
+  let speed = store.get("speed", 1);
+  if (!SPEEDS.includes(speed)) speed = 1;
   let recent = store.get("history", []); // [{id, at}], newest first
   const positions = store.get("positions", {}); // id -> {t, d}
   let query = "";
@@ -1228,6 +1232,7 @@
       ${v.why ? `<div class="why">${esc(v.why)}</div>` : ""}
       <div class="info-row">
         ${v.series ? `<button class="pill on" data-act="series">${icon("grid")}${esc(v.series.replace(/^Crash Course /, ""))} · ${epLabel(v)}</button>` : ""}
+        ${queueTab === "learn" ? `<button class="pill${speed !== 1 ? " on" : ""}" data-act="speed" aria-label="Playback speed, ${speed} times. Tap to change">${speed}× speed</button>` : ""}
         <button class="chan-btn" data-act="channel"><span class="avatar">${esc(initial(v.channel))}</span><span class="name">${esc(v.channel)}</span></button>
         ${queueTab === "beats" ? `<button class="pill${isLiked(v) ? " on" : ""}" data-act="like">${icon(isLiked(v) ? "heart" : "heart-o")}${isLiked(v) ? "Liked" : "Like"}</button>` : ""}
         <button class="pill" data-act="share">${icon("share")}Share</button>
@@ -1244,6 +1249,7 @@
       modes[queueTab] = order[(order.indexOf(modes[queueTab]) + 1) % 3];
       store.set("modes", modes); renderInfo();
     };
+    el.querySelector('[data-act="speed"]')?.addEventListener("click", () => stepSpeed(1, true));
     el.querySelector('[data-act="share"]').onclick = () => shareVideo(v);
     el.querySelector('[data-act="sim"]')?.addEventListener("click", () => { filter.beats = "ideas"; go({ view: "home" }); });
     el.querySelector('[data-act="hide"]').onclick = () => {
@@ -1936,10 +1942,25 @@
     if (msg.event === "onStateChange") onState(typeof info === "number" ? info : info?.playerState);
   });
 
+  const applySpeed = () => send("setPlaybackRate", [queueTab === "learn" ? speed : 1]);
+  function stepSpeed(dir, wrap) {
+    if (!current || queueTab !== "learn") return;
+    const i = SPEEDS.indexOf(speed) + dir;
+    speed = SPEEDS[wrap ? (i + SPEEDS.length) % SPEEDS.length : Math.min(SPEEDS.length - 1, Math.max(0, i))];
+    store.set("speed", speed);
+    applySpeed();
+    if (route.view === "watch") {
+      const x = document.querySelector("#watchInfo .info-row")?.scrollLeft || 0;
+      renderInfo(); // keep the row where it was, so the button stays under your thumb
+      document.querySelector("#watchInfo .info-row").scrollLeft = x;
+    }
+  }
+
   function onState(s) {
     if (s === player.state) return;
     player.state = s;
     if (s === 1) {
+      applySpeed(); // the player can reset its speed when a new video loads
       wantPlaying = true;
       if (pendingSeek) { send("seekTo", [pendingSeek, true]); pendingSeek = 0; }
       player.started = true;
@@ -2020,7 +2041,7 @@
   });
   $("seek").addEventListener("change", () => { seeking = false; send("seekTo", [($("seek").value / 100) * player.dur, true]); });
 
-  // Keyboard on a computer: space/k play-pause, ←/→ or j/l seek 10s, n next, / search, Esc back.
+  // Keyboard on a computer: space/k play-pause, ←/→ or j/l seek 10s, n next, </> slower/faster, / search, Esc back.
   document.addEventListener("keydown", (e) => {
     if (e.target.closest("input, textarea") || e.metaKey || e.ctrlKey || e.altKey) return;
     if (e.key === "/") { e.preventDefault(); document.querySelector(".search-desktop input")?.focus(); return; }
@@ -2036,6 +2057,8 @@
     else if (e.key === "ArrowLeft" || e.key === "j") $("back10").click();
     else if (e.key === "ArrowRight" || e.key === "l") $("fwd10").click();
     else if (e.key === "n") next();
+    else if (e.key === ">") stepSpeed(1);
+    else if (e.key === "<") stepSpeed(-1);
   });
 
   if (!history.state) history.replaceState({ depth: 0, ...parseHash() }, "", location.hash || "#/");
