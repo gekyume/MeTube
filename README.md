@@ -59,6 +59,8 @@ After step 2, open MeTube and play one Beat and one Learn video to confirm every
 - **Search** only looks through your MeTube library (titles, channels, topics), never all of YouTube.
 - **Shorts tab:** educational Shorts from 38 channels across science, quantum and photonics, chips, health and anatomy, gadgets and making, history, exploration, world issues and uplifting stories (see `shorts.channels` in `curator/config.json`). The feed rotates between channels. Tap one, tap the video once to start, then swipe up and down.
 - **Video lengths** show on every thumbnail. Learn has a **Quick (≤10 min)** filter and a Quick watches shelf.
+- **Speed** (Learn videos only): 1x to 2x under the player, remembered for next time. On a computer, `>` and `<` step it. Beats always play at 1x.
+- **Quiz me** (series pages, once you've finished an episode): opens Claude with the episodes you've finished, so it only asks about those. An episode counts as finished at 90%. The list is kept on this device.
 - **Recent** lists what you've watched, newest first. Learn videos resume where you left off.
 - **On a computer:** space plays or pauses, ←/→ skip 10s, `n` goes to the next video, `/` jumps to search.
 - **Background / screen off (best effort):** iOS normally pauses web video when you leave the app or lock the screen. MeTube immediately asks the player to keep going. If it still pauses, press play on the lock screen or in Control Center's media player.
